@@ -33,7 +33,7 @@ LINES = {
         '#pragma GCC diagnostic ignored "-Wunused"  // used only on esp32',
         '_Pragma("GCC diagnostic ignored \\"-Wunused\\"")  // used only on esp32',
         "foo();  // NOLINT(a) why // NOLINT(b) because", '#define IGNORE_FMT _Pragma("GCC diagnostic push") \\',
-        "#define USE_PRAGMA_ONCE 1 \\", 'x = "pragma \\', "#define LOG_PREFIX_ \\",
+        "#define USE_PRAGMA_ONCE 1 \\", 'x = "pragma \\', "#define LOG_PREFIX_\\", "int my_\\",
         "// prefer _Pragma over #pragma in macros", "#define DIAG(x) _Pragma(#x) // stringizes the pragma text",
         "#endif /* SOTA_SIGNED_UPDATES */", "/* see the pragma note */ int x;",
     ],

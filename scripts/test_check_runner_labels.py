@@ -12,7 +12,7 @@ WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 def job(runs_on):
     return (
         f"jobs:\n  build:\n    runs-on:{runs_on}\n    steps:\n"
-        '      - uses: actions/checkout@v4\n      - run: |\n          echo "a: {b}"\n'
+        '      - uses: actions/checkout@v4\n      - run: |\n          echo start\n\n          echo "a: {b}"\n'
     )
 
 

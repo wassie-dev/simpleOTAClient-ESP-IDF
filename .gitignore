@@ -21,4 +21,6 @@ dist/
 # (Patterns are globs, not shell words: a quoted pattern matches nothing.)
 * 2
 * 2.*
+
+# Python
 __pycache__/

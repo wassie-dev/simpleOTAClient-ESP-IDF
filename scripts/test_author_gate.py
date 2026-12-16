@@ -8,7 +8,7 @@ GATE = "github.event.pull_request.user.login == 'xanderwasserman'"
 
 class AuthorGateTest(unittest.TestCase):
     def test_maintainer_checks_run_only_for_the_maintainer(self):
-        for name in ("pr-body.yaml", "commit-identity.yaml"):
+        for name in ("pr-body.yml", "commit-identity.yml"):
             with self.subTest(name):
                 text = (WORKFLOWS / name).read_text(encoding="utf-8")
                 text = text.split("\njobs:\n", 1)[1]
@@ -17,7 +17,7 @@ class AuthorGateTest(unittest.TestCase):
                 self.assertEqual(gates, [GATE] * len(jobs))
 
     def test_contributor_checks_run_for_everyone(self):
-        for name in ("runner-labels.yaml", "suppressions.yaml"):
+        for name in ("runner-labels.yml", "suppressions.yml"):
             with self.subTest(name):
                 text = (WORKFLOWS / name).read_text(encoding="utf-8")
                 trigger = re.search(r"(?ms)^on:\n(.*?)^\S", text).group(1)

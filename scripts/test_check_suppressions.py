@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from check_suppressions import NO_REASON, SPLIT, problem
+from check_suppressions import NO_REASON, OBSCURED, SPLIT, problem
 from git_repo import GitRepo
 
 SCRIPT = Path(__file__).resolve().parent / "check_suppressions.py"
@@ -10,6 +10,7 @@ LINES = {
     NO_REASON: [
         "foo();  // NOLINT", "foo();  // NOLINT(bugprone-x)", "foo();  // NOLINT x",
         "/* NOLINT */ int bb;", "// NOLINTNEXTLINE(readability-magic-numbers)", "// NOLINTEND",
+        "// NOLINTBEGIN(cert-err33-c)",
         '#pragma clang diagnostic ignored "-Wformat"', "// cppcheck-suppress-begin [nullPointer, uninitvar]",
         '_Pragma("GCC diagnostic ignored \\"-Wunused\\"")',
         "foo();  // NOLINT(a) why // NOLINT",
@@ -22,12 +23,19 @@ LINES = {
         '_Pragma("GCC diagnostic ignored \\"-Wall\\"" \\', "#define QUIET _Prag\\",
         '#define QUIET _Pragma("GCC diagnostic push") _Pragma(\\',
     ],
+    OBSCURED: [
+        '#pragma /* used only on esp32 */ GCC diagnostic ignored "-Wall"', "#pragma GCC diagnostic /*",
+        '  # /**/ pragma GCC diagnostic ignored "-Wall"  // used only on esp32',
+        '%:pragma GCC diagnostic ignored "-Wall"  // used only on esp32', "#define HASH %:", "#/*",
+    ],
     None: [
         "/* NOLINT(bugprone-x) caller owns it */ int bb;", "// cppcheck-suppress nullPointer checked by the caller",
         '#pragma GCC diagnostic ignored "-Wunused"  // used only on esp32',
         '_Pragma("GCC diagnostic ignored \\"-Wunused\\"")  // used only on esp32',
         "foo();  // NOLINT(a) why // NOLINT(b) because", '#define IGNORE_FMT _Pragma("GCC diagnostic push") \\',
         "#define USE_PRAGMA_ONCE 1 \\", 'x = "pragma \\', "#define LOG_PREFIX_ \\",
+        "// prefer _Pragma over #pragma in macros", "#define DIAG(x) _Pragma(#x) // stringizes the pragma text",
+        "#endif /* SOTA_SIGNED_UPDATES */",
     ],
 }
 
@@ -75,6 +83,11 @@ class DiffTest(unittest.TestCase):
                 result = self.repo.run(SCRIPT, self.base, head)
                 reported = {'src/odd"\tname.cpp': '"src/odd\\"\\tname.cpp"'}.get(path, path)
                 self.assertEqual((result.returncode, result.stdout), (1, f"{reported}:2: {NO_REASON}\n"))
+
+    def test_issue_in_a_later_file_reports_that_file(self):
+        head = self.repo.commit({"src/a.c": self.source({3: REASONED}), "src/b.c": "int c;\nint d;  // NOLINT\n"})
+        result = self.repo.run(SCRIPT, self.base, head)
+        self.assertEqual((result.returncode, result.stdout), (1, f"src/b.c:2: {NO_REASON}\n"))
 
     def test_other_files_are_not_judged(self):
         head = self.repo.commit({"notes.md": "NOLINT\n"})

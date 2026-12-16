@@ -32,6 +32,8 @@ class ProblemsTest(unittest.TestCase):
         for message in [
             "Fix it\n\nCo-authored-by: Helper <helper@example.com>\n",
             "Fix it\n\nGenerated with SomeTool\n",
+            "Fix it\n\nAssisted-by: Helper\n",
+            "Fix it\n\nGenerated-by: Helper\n",
         ]:
             with self.subTest(message):
                 self.assertTrue(problems(commit(message=message)))

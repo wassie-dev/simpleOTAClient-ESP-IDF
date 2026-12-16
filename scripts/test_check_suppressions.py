@@ -85,7 +85,7 @@ class DiffTest(unittest.TestCase):
                 self.assertEqual((result.returncode, result.stdout), (1, f"{reported}:2: {NO_REASON}\n"))
 
     def test_issue_in_a_later_file_reports_that_file(self):
-        head = self.repo.commit({"src/a.c": self.source({3: REASONED}), "src/b.c": "int c;\nint d;  // NOLINT\n"})
+        head = self.repo.commit({"src/a.c": self.source({3: REASONED.format(3)}), "src/b.c": "int c;\nint d;  // NOLINT\n"})
         result = self.repo.run(SCRIPT, self.base, head)
         self.assertEqual((result.returncode, result.stdout), (1, f"src/b.c:2: {NO_REASON}\n"))
 

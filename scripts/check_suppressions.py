@@ -17,12 +17,12 @@ DIRECTIVE = re.compile(
             r"\bcppcheck-suppress(?:-[a-z]+)?(?:\s*\[[^\]]*\]|\s+[\w:.-]+)?",
             r"#\s*pragma\s+(?:GCC|clang)\s+diagnostic\s+ignored\b\s*(?:\"[^\"]*\")?",
             r'\b_Pragma\s*\(\s*"\s*(?:GCC|clang)\s+diagnostic\s+ignored\b(?:[^"\\]|\\.)*"\s*\)',
-            r"(?i:pragma).*\\\s*$",
+            r"#\s*pragma\s+(?:GCC|clang)\s+diagnostic\b[^/]*?(?=(?:/[/*].*)?\\\s*$)",
         ]
     )
 )
 WORD = re.compile(r"[^\W\d_]{2,}")
-HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+HUNK = re.compile(r"^@@ -\S+ \+(\d+)")
 
 
 def lacks_reason(text: str) -> bool:
@@ -36,31 +36,27 @@ def lacks_reason(text: str) -> bool:
 def added_lines(diff: str) -> list[tuple[str, int, str]]:
     added = []
     path = ""
-    old_left = new_left = number = 0
+    in_hunk = False
+    number = 0
     for line in diff.splitlines():
-        if old_left or new_left:
-            if line.startswith("-"):
-                old_left -= 1
-            elif line.startswith("+"):
+        if line.startswith("diff "):
+            in_hunk = False
+        elif in_hunk:
+            if line.startswith("+"):
                 added.append((path, number, line[1:]))
                 number += 1
-                new_left -= 1
         elif line.startswith("+++ "):
             path = line[4:].rstrip("\t")
         elif hunk := HUNK.match(line):
-            old_count, start, new_count = hunk.groups()
-            old_left = int(old_count or 1)
-            new_left = int(new_count or 1)
-            number = int(start)
+            in_hunk = True
+            number = int(hunk.group(1))
     return added
 
 
 def main(base: str, head: str) -> int:
     diff = subprocess.run(
-        [
-            "git", "diff", "-U0", "--text", "--find-renames", "--no-color",
-            "--no-ext-diff", "--no-prefix", f"{base}...{head}", "--", *PATHSPECS,
-        ],
+        ["git", "diff", "-U0", "--text", "--no-ext-diff", "--no-prefix",
+         f"{base}...{head}", "--", *PATHSPECS],
         capture_output=True,
         text=True,
         check=True,

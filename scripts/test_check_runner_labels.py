@@ -45,11 +45,15 @@ class RunnerLabelsTest(unittest.TestCase):
             'jobs:\n  build:\n    name: !!str "a\n  b: |\n    "\n    runs-on: self-hosted\n',
             'jobs:\n  build:\n    x: [a, "b\n  y: |\n    "]\n    runs-on: self-hosted\n',
             "jobs:\n  build:\n    x: [a, [b]\n  y: |\n    ]\n    runs-on: self-hosted\n",
+            'jobs:\n  build:\n    x: [a, "b]\n  y: |\n    "]\n    runs-on: self-hosted\n',
+            'jobs:\n  build:\n    x: [a, "b\\"]\n  y: |\n    "]\n    runs-on: self-hosted\n',
+            "jobs:\n  build:\n    x: [a, {b: c]\n  y: |\n    }]\n    runs-on: self-hosted\n",
             "jobs:\n  build:\n    name: a\r    runs-on: self-hosted\n",
             "jobs:\n  build:\n    steps:\n      - run: |\n          echo\u2028    runs-on: self-hosted\n",
             'jobs:\n  build: !!map {"runs\\u002don": self-hosted}\n',
             "jobs:\n  build:\n    Runs-On: self-hosted\n",
             "jobs:\n  call:\n    uses: org/repo/.github/workflows/build.yaml@v1\n",
+            job(" ubuntu-latest") + "  call:\n    uses: org/repo/.github/workflows/build.yaml@v1\n",
         ]:
             with self.subTest(text):
                 self.assertTrue(problems(text))

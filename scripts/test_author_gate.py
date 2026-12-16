@@ -20,6 +20,8 @@ class AuthorGateTest(unittest.TestCase):
         for name in ("runner-labels.yaml", "suppressions.yaml"):
             with self.subTest(name):
                 text = (WORKFLOWS / name).read_text(encoding="utf-8")
+                trigger = re.search(r"(?ms)^on:\n(.*?)^\S", text).group(1)
+                self.assertEqual(trigger.strip(), "pull_request:")
                 self.assertNotRegex(text, r"(?m)^\s*if:")
 
 

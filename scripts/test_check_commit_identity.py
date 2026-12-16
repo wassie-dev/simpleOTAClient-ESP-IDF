@@ -41,6 +41,7 @@ class RangeTest(unittest.TestCase):
     def test_every_commit_in_the_range_is_checked(self):
         repo = GitRepo(self)
         base = repo.commit(identity=OWNER)
+        repo.commit(identity=OWNER)
         repo.commit(identity=OTHER)
         head = repo.commit(identity=OWNER)
         self.assertEqual(repo.check(SCRIPT, base, head), 1)

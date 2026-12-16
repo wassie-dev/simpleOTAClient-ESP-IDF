@@ -24,8 +24,7 @@ UNREAD_BREAK = re.compile(r"[\x85\u2028\u2029]")
 def flow_is_open(node: str) -> bool:
     bare = re.sub(r"\\.", "", node)
     return (
-        not node.endswith({"[": "]", "{": "}"}[node[0]])
-        or bare.count("[") != bare.count("]")
+        bare.count("[") != bare.count("]")
         or bare.count("{") != bare.count("}")
         or any(bare.count(quote) % 2 for quote in "\"'")
     )

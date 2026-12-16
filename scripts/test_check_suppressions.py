@@ -1,11 +1,8 @@
-import os
-import subprocess
-import sys
-import tempfile
 import unittest
 from pathlib import Path
 
 from check_suppressions import lacks_reason
+from git_repo import GitRepo
 
 SCRIPT = Path(__file__).resolve().parent / "check_suppressions.py"
 
@@ -15,11 +12,17 @@ class LacksReasonTest(unittest.TestCase):
         for line in [
             "foo();  // NOLINT",
             "foo();  // NOLINT(bugprone-x)",
+            "foo();  // NOLINT (bugprone-x)",
+            "foo();  // NOLINT x",
+            "foo();  // NOLINT(a) why // NOLINT",
+            "/* NOLINT */ int bb;",
             "// NOLINTNEXTLINE(readability-magic-numbers)",
             "// NOLINTBEGIN(cert-err33-c)",
             "// NOLINTEND",
             '#pragma GCC diagnostic ignored "-Wunused"',
             '#pragma clang diagnostic ignored "-Wformat"',
+            "#pragma GCC diagnostic \\",
+            '_Pragma("GCC diagnostic ignored \\"-Wunused\\"")',
             "// cppcheck-suppress nullPointer",
             "// cppcheck-suppress-begin [nullPointer, uninitvar]",
         ]:
@@ -29,8 +32,10 @@ class LacksReasonTest(unittest.TestCase):
     def test_suppression_with_reason_passes(self):
         for line in [
             "foo();  // NOLINT(bugprone-x) caller owns the buffer",
+            "/* NOLINT(bugprone-x) caller owns it */ int bb;",
             "// NOLINTNEXTLINE(readability-magic-numbers) protocol constant",
             '#pragma GCC diagnostic ignored "-Wunused"  // used only on esp32',
+            '_Pragma("GCC diagnostic ignored \\"-Wunused\\"")  // used only on esp32',
             "// cppcheck-suppress nullPointer checked by the caller",
         ]:
             with self.subTest(line):
@@ -39,40 +44,29 @@ class LacksReasonTest(unittest.TestCase):
 
 class AddedLinesTest(unittest.TestCase):
     def setUp(self):
-        self.dir = tempfile.TemporaryDirectory()
-        self.addCleanup(self.dir.cleanup)
-        self.git("init", "-q")
-        self.base = self.commit("src/ota.c", "int a;  // NOLINT\n")
+        self.repo = GitRepo(self)
+        self.base = self.repo.commit({"src/a.c": "int a;  // NOLINT\nint b;  // NOLINT\n"})
 
-    def git(self, *args):
-        env = dict(os.environ, GIT_AUTHOR_NAME="Dev", GIT_AUTHOR_EMAIL="dev@example.com",
-                   GIT_COMMITTER_NAME="Dev", GIT_COMMITTER_EMAIL="dev@example.com")
-        return subprocess.run(
-            ["git", "-c", "commit.gpgsign=false", *args],
-            cwd=self.dir.name, env=env, check=True, capture_output=True, text=True,
-        ).stdout.strip()
-
-    def commit(self, path, text):
-        file = Path(self.dir.name, path)
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(text)
-        self.git("add", path)
-        self.git("commit", "-q", "-m", "change")
-        return self.git("rev-parse", "HEAD")
-
-    def check(self, head):
-        return subprocess.run(
-            [sys.executable, str(SCRIPT), self.base, head],
-            cwd=self.dir.name, capture_output=True,
-        ).returncode
-
-    def test_existing_suppressions_are_not_judged(self):
-        head = self.commit("src/ota.c", "int a;  // NOLINT\nint b;\n")
-        self.assertEqual(self.check(head), 0)
+    def test_existing_and_removed_suppressions_are_not_judged(self):
+        head = self.repo.commit({"src/a.c": "int a;  // NOLINT\nint c;\n"})
+        self.assertEqual(self.repo.check(SCRIPT, self.base, head), 0)
 
     def test_added_suppression_without_reason_fails(self):
-        head = self.commit("src/ota.cpp", "int b;  // NOLINT\n")
-        self.assertEqual(self.check(head), 1)
+        for path in ["include/ota api.h", 'src/odd"\tname.cpp', "examples/Basic/Basic.ino"]:
+            with self.subTest(path):
+                self.repo.git("checkout", "-q", self.base)
+                head = self.repo.commit({
+                    ".gitattributes": "* binary\n",
+                    "src/a.c": "int c;\n",
+                    path: "int d;  // NOLINT\n",
+                })
+                self.assertEqual(self.repo.check(SCRIPT, self.base, head), 1)
+
+    def test_changes_on_the_base_branch_are_not_judged(self):
+        head = self.repo.commit({"src/b.c": "int b;\n"})
+        self.repo.git("checkout", "-q", self.base)
+        base = self.repo.commit({"src/a.c": "int a;\n"})
+        self.assertEqual(self.repo.check(SCRIPT, base, head), 0)
 
 
 if __name__ == "__main__":

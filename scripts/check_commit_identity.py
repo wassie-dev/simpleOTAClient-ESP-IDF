@@ -2,10 +2,10 @@
 
 Usage: python3 scripts/check_commit_identity.py BASE HEAD
 
-Checks every commit reachable from HEAD and not from BASE. Author and
-committer must be the owner. GitHub may commit (squash and merge) when the
-author is still the owner. A message may not carry an attribution trailer
-(Co-authored-by, Assisted-by, Generated-by) or a "Generated with [Tool]" footer.
+Checks every commit reachable from HEAD and not from BASE. The author must be
+the owner; the committer must be the owner or GitHub (squash and merge). A
+message may not carry an attribution trailer (Co-authored-by, Assisted-by,
+Generated-by) or a line starting with "Generated with".
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from dataclasses import dataclass
 OWNER = ("Alexander Wasserman", "61466759+xanderwasserman@users.noreply.github.com")
 GITHUB = ("GitHub", "noreply@github.com")
 ATTRIBUTION = re.compile(
-    r"^\s*(?:co-authored|assisted|generated)-by:|^[^\w\n]*generated with \[",
+    r"^\s*(?:co-authored|assisted|generated)-by:|^[^\w\n]*generated with\b",
     re.IGNORECASE | re.MULTILINE,
 )
 FIELD_SEP = "\x1f"
@@ -48,9 +48,7 @@ def problems(commit: Commit) -> list[str]:
     found = []
     if commit.author != OWNER:
         found.append(f"author is {commit.author[0]} <{commit.author[1]}>")
-    if commit.committer != OWNER and not (
-        commit.committer == GITHUB and commit.author == OWNER
-    ):
+    if commit.committer not in (OWNER, GITHUB):
         found.append(f"committer is {commit.committer[0]} <{commit.committer[1]}>")
     match = ATTRIBUTION.search(commit.message)
     if match:

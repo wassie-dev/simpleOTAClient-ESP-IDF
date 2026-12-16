@@ -1,11 +1,8 @@
-import os
-import subprocess
-import sys
-import tempfile
 import unittest
 from pathlib import Path
 
 from check_commit_identity import GITHUB, OWNER, Commit, problems
+from git_repo import GitRepo
 
 SCRIPT = Path(__file__).resolve().parent / "check_commit_identity.py"
 OTHER = ("Someone Else", "someone@example.com")
@@ -16,56 +13,45 @@ def commit(author=OWNER, committer=OWNER, message="Fix the retry delay\n"):
 
 
 class ProblemsTest(unittest.TestCase):
-    def test_owner_commit_passes(self):
-        self.assertEqual(problems(commit()), [])
+    def test_owner_or_github_may_commit(self):
+        for committer in (OWNER, GITHUB):
+            with self.subTest(committer):
+                self.assertEqual(problems(commit(committer=committer)), [])
 
-    def test_github_may_commit_for_the_owner(self):
-        self.assertEqual(problems(commit(committer=GITHUB)), [])
+    def test_other_identities_fail(self):
+        for author, committer in [
+            (OWNER, OTHER),
+            (OWNER, (OWNER[0], OTHER[1])),
+            ((OWNER[0], OTHER[1]), OWNER),
+            (OTHER, GITHUB),
+        ]:
+            with self.subTest(author=author, committer=committer):
+                self.assertTrue(problems(commit(author, committer)))
 
-    def test_other_author_fails(self):
-        self.assertTrue(problems(commit(author=OTHER)))
-
-    def test_co_author_trailer_fails(self):
-        message = "Fix it\n\nCo-authored-by: Helper <helper@example.com>\n"
-        self.assertTrue(problems(commit(message=message)))
-
-    def test_generated_with_footer_fails(self):
-        message = "Fix it\n\nGenerated with [Tool](https://example.com)\n"
-        self.assertTrue(problems(commit(message=message)))
+    def test_attribution_fails(self):
+        for message in [
+            "Fix it\n\nCo-authored-by: Helper <helper@example.com>\n",
+            "Fix it\n\nGenerated with SomeTool\n",
+        ]:
+            with self.subTest(message):
+                self.assertTrue(problems(commit(message=message)))
 
 
 class RangeTest(unittest.TestCase):
-    def setUp(self):
-        self.dir = tempfile.TemporaryDirectory()
-        self.addCleanup(self.dir.cleanup)
-        self.git("init", "-q")
+    def test_every_commit_in_the_range_is_checked(self):
+        repo = GitRepo(self)
+        base = repo.commit(identity=OWNER)
+        repo.commit(identity=OTHER)
+        head = repo.commit(identity=OWNER)
+        self.assertEqual(repo.check(SCRIPT, base, head), 1)
 
-    def git(self, *args, env=None):
-        return subprocess.run(
-            ["git", "-c", "commit.gpgsign=false", *args],
-            cwd=self.dir.name, env=env, check=True, capture_output=True, text=True,
-        ).stdout.strip()
-
-    def commit(self, identity, message):
-        name, email = identity
-        env = dict(os.environ, GIT_AUTHOR_NAME=name, GIT_AUTHOR_EMAIL=email,
-                   GIT_COMMITTER_NAME=name, GIT_COMMITTER_EMAIL=email)
-        self.git("commit", "-q", "--allow-empty", "-m", message, env=env)
-        return self.git("rev-parse", "HEAD")
-
-    def check(self, base, head):
-        return subprocess.run(
-            [sys.executable, str(SCRIPT), base, head],
-            cwd=self.dir.name, capture_output=True,
-        ).returncode
-
-    def test_only_the_range_is_checked(self):
-        self.commit(OWNER, "Start")
-        base = self.commit(OTHER, "Old work\n\nCo-authored-by: Someone <a@example.com>")
-        head = self.commit(OWNER, "New work")
-        self.assertEqual(self.check(base, head), 0)
-        head = self.commit(OTHER, "More work")
-        self.assertEqual(self.check(base, head), 1)
+    def test_commits_outside_the_range_are_not_checked(self):
+        repo = GitRepo(self)
+        branch_point = repo.commit(identity=OTHER)
+        head = repo.commit(identity=OWNER)
+        repo.git("checkout", "-q", branch_point)
+        base = repo.commit(identity=OTHER)
+        self.assertEqual(repo.check(SCRIPT, base, head), 0)
 
 
 if __name__ == "__main__":

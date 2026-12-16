@@ -16,6 +16,12 @@ class AuthorGateTest(unittest.TestCase):
                 jobs = re.findall(r"^  [\w-]+:$", text, re.MULTILINE)
                 self.assertEqual(gates, [GATE] * len(jobs))
 
+    def test_contributor_checks_run_for_everyone(self):
+        for name in ("runner-labels.yaml", "suppressions.yaml"):
+            with self.subTest(name):
+                text = (WORKFLOWS / name).read_text(encoding="utf-8")
+                self.assertNotRegex(text, r"(?m)^\s*if:")
+
 
 if __name__ == "__main__":
     unittest.main()

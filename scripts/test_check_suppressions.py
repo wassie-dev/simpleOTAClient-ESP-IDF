@@ -21,8 +21,6 @@ class LacksReasonTest(unittest.TestCase):
             "// NOLINTEND",
             '#pragma GCC diagnostic ignored "-Wunused"',
             '#pragma clang diagnostic ignored "-Wformat"',
-            "#pragma GCC diagnostic \\",
-            "#pragma clang diagnostic push \\",
             '_Pragma("GCC diagnostic ignored \\"-Wunused\\"")',
             "// cppcheck-suppress nullPointer",
             "// cppcheck-suppress-begin [nullPointer, uninitvar]",
@@ -65,9 +63,27 @@ class AddedLinesTest(unittest.TestCase):
                 head = self.repo.commit({
                     ".gitattributes": "* binary\n",
                     "src/a.c": "int c;\n",
-                    path: "int d;  // NOLINT\n",
+                    path: "int c;\nint d;  // NOLINT\n",
                 })
-                self.assertEqual(self.repo.check(SCRIPT, self.base, head), 1)
+                result = self.repo.run(SCRIPT, self.base, head)
+                self.assertEqual(result.returncode, 1)
+                reported = {'src/odd"\tname.cpp': '"src/odd\\"\\tname.cpp"'}.get(path, path)
+                self.assertIn(f"{reported}:2: suppression", result.stdout)
+
+    def test_suppression_split_across_lines_is_judged_whole(self):
+        for text, code in [
+            ('#pragma GCC \\\n    diagnostic ignored "-Wunused-variable"\n', 1),
+            ('#pragma GCC diag\\\nnostic ignored "-Wall"\n', 1),
+            ('_Pragma(\n"GCC diagnostic ignored \\"-Wunused-variable\\"")\n', 1),
+            ('#pragma GCC \\\n    diagnostic ignored "-Wall"  // used only on esp32\n', 0),
+            ('#pragma GCC diagnostic ignored "-Wall" /* used only on esp32 */ \\\n\n', 0),
+        ]:
+            with self.subTest(text):
+                self.repo.git("checkout", "-q", self.base)
+                head = self.repo.commit({"src/a.c": "int a;  // NOLINT\nint b;  // NOLINT\n" + text})
+                result = self.repo.run(SCRIPT, self.base, head)
+                self.assertEqual(result.returncode, code)
+                self.assertEqual(result.stdout.startswith("src/a.c:3: "), bool(code))
 
     def test_other_files_are_not_judged(self):
         head = self.repo.commit({"notes.md": "NOLINT\n"})

@@ -38,8 +38,11 @@ class GitRepo:
         self.git("commit", "-q", "--allow-empty", "-m", message, identity=identity)
         return self.git("rev-parse", "HEAD")
 
-    def check(self, script: Path, base: str, head: str) -> int:
+    def run(self, script: Path, base: str, head: str) -> subprocess.CompletedProcess:
         return subprocess.run(
             [sys.executable, str(script), base, head],
-            cwd=self.path, capture_output=True,
-        ).returncode
+            cwd=self.path, capture_output=True, text=True,
+        )
+
+    def check(self, script: Path, base: str, head: str) -> int:
+        return self.run(script, base, head).returncode

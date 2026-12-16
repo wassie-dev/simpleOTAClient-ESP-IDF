@@ -21,12 +21,12 @@ LINES = {
         "#pragma GCC \\", "  #  pragma GCC diagnostic /* used only on esp32 */ \\", "#prag\\", "#\\",
         '#pragma GCC diagnostic ignored "-Wall"  // used only on esp32 \\  ', "_Pragma(",
         '_Pragma("GCC diagnostic ignored \\"-Wall\\"" \\', "#define QUIET _Prag\\",
-        '#define QUIET _Pragma("GCC diagnostic push") _Pragma(\\',
+        '#define QUIET _Pragma("GCC diagnostic push") _Pragma(\\', "#define QUIET _Pragma",
     ],
     OBSCURED: [
         '#pragma /* used only on esp32 */ GCC diagnostic ignored "-Wall"', "#pragma GCC diagnostic /*",
         '  # /**/ pragma GCC diagnostic ignored "-Wall"  // used only on esp32',
-        '%:pragma GCC diagnostic ignored "-Wall"  // used only on esp32', "#define HASH %:", "#/*",
+        '%:pragma GCC diagnostic ignored "-Wall"  // used only on esp32', "#define HASH %:", "#/*", "  # /*",
     ],
     None: [
         "/* NOLINT(bugprone-x) caller owns it */ int bb;", "// cppcheck-suppress nullPointer checked by the caller",
@@ -35,7 +35,7 @@ LINES = {
         "foo();  // NOLINT(a) why // NOLINT(b) because", '#define IGNORE_FMT _Pragma("GCC diagnostic push") \\',
         "#define USE_PRAGMA_ONCE 1 \\", 'x = "pragma \\', "#define LOG_PREFIX_ \\",
         "// prefer _Pragma over #pragma in macros", "#define DIAG(x) _Pragma(#x) // stringizes the pragma text",
-        "#endif /* SOTA_SIGNED_UPDATES */",
+        "#endif /* SOTA_SIGNED_UPDATES */", "/* see the pragma note */ int x;",
     ],
 }
 

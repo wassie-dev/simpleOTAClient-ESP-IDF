@@ -1,10 +1,11 @@
 /**
  * @file
- * @brief The SimpleOTA HTTP API's request bodies and the check
- * response.
+ * @brief The SimpleOTA HTTP API's request bodies and the check and
+ * register responses.
  *
- *   POST /api/v1/ota/check/   check-in; the response may offer an update
- *   POST /api/v1/ota/status/  one lifecycle event of a deployment
+ *   POST /api/v1/ota/register/  a registration token for a device token
+ *   POST /api/v1/ota/check/     check-in; the response may offer an update
+ *   POST /api/v1/ota/status/    one lifecycle event of a deployment
  *
  * Request bodies are written into a caller's buffer, with every string
  * value escaped, so a value from the server or the integrator can never
@@ -26,6 +27,8 @@ extern "C" {
 
 #define SOTA_PATH_CHECK "/api/v1/ota/check/"   /**< Check-in path, after the base URL. */
 #define SOTA_PATH_STATUS "/api/v1/ota/status/" /**< Status-event path, after the base URL. */
+
+#define SOTA_PATH_REGISTER "/api/v1/ota/register/" /**< Registration path, after the base URL. */
 
 /** What the device says about itself on every check-in. NULL members are
  *  left out of the body; device_id, framework and chip_family are required. */
@@ -73,13 +76,48 @@ typedef enum {
     SOTA_CHECK_MALFORMED,   /**< Offered, but url, checksum or build is unusable. */
 } sota_check_result_t;
 
+/** What a register response says. */
+typedef enum {
+    SOTA_REGISTER_TOKEN,   /**< device_token holds the device's new token. */
+    SOTA_REGISTER_KEEP,    /**< The token whose hash was sent is still good. */
+    SOTA_REGISTER_WAITING, /**< No token until the owner allows it ("approval_required"). */
+    SOTA_REGISTER_REFUSED, /**< No token for another reason; status says why. */
+} sota_register_result_t;
+
+/** A 2xx register response. */
+typedef struct {
+    char status[32]; /**< "approval_required", "over_limit", ..., or empty. */
+    char device_token[SOTA_DEVICE_TOKEN_MAX + 1]; /**< Set for SOTA_REGISTER_TOKEN. */
+} sota_registration_t;
+
 /**
  * The check-in body. version_label is the label to report (the configured
- * one, else the stored one), NULL or empty to leave it out. Returns false
- * when the body does not fit in cap bytes.
+ * one, else the stored one), NULL or empty to leave it out. in_trial says
+ * so only when true: a new token counts as in use once a check-in outside
+ * a trial has used it. Returns false when the body does not fit in cap
+ * bytes.
  */
 bool sota_protocol_check_body(const sota_device_info_t *dev, const sota_identity_t *live,
-                              const char *version_label, char *out, size_t cap);
+                              const char *version_label, bool in_trial, char *out, size_t cap);
+
+/**
+ * The register body: the device ID and hardware, in_trial as on check-ins,
+ * and the sha256 hex of the token the device holds, empty when it has
+ * none. False when it does not fit.
+ */
+bool sota_protocol_register_body(const sota_device_info_t *dev, bool in_trial,
+                                 const char *token_hash, char *out, size_t cap);
+
+/** Read a 2xx register response. A token too long to store is refused. */
+sota_register_result_t sota_protocol_parse_register(const char *resp, sota_registration_t *out);
+
+/** The check response says that the device token it was sent with belongs
+ *  to this device. False when absent, as from an older server. */
+bool sota_protocol_device_token_confirmed(const char *resp);
+
+/** The replacement for the device token in a check response, when the
+ *  owner rotated it. False when there is none or it does not fit. */
+bool sota_protocol_replacement_token(const char *resp, char *out, size_t cap);
 
 /** One status event's body. reason NULL leaves it out. False when it does
  *  not fit. */

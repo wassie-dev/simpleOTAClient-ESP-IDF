@@ -76,7 +76,7 @@ idf.py set-target esp32s3     # ESP32-S3
 Check the silkscreen on your board or the label on the module if you're
 not sure which one.
 
-## 4. Configure Wi-Fi and your SimpleOTA token
+## 4. Configure Wi-Fi and your registration token
 
 ```sh
 idf.py menuconfig
@@ -89,10 +89,10 @@ Escape to go back).
 2. Set:
    - **Wi-Fi SSID**: your network name
    - **Wi-Fi password**
-   - **SimpleOTA project token**: a *project* token from your SimpleOTA
-     dashboard (Project > API tokens). Keep the default device scope. This
-     is the same kind of token used by the Arduino library, with nothing
-     ESP-IDF-specific about it.
+   - **SimpleOTA registration token**: create one on the project page of
+     your SimpleOTA dashboard (it starts with `soto_reg_`). The Arduino
+     library uses the same token. The board registers with it once, gets a
+     device token of its own and keeps that in NVS.
 3. Press **Escape** repeatedly until it offers to save, choose **Save**,
    then **Exit**.
 
@@ -132,11 +132,14 @@ You should see boot messages, then something like:
 ```
 I (1234) example: running build 0; OTA task started
 I (2345) wifi: got IP
-I (3456) simpleota: check: no update (up_to_date)
+I (3456) simpleota: registered
+I (4567) simpleota: check: no update (up_to_date)
 ```
 
-That last line means it successfully talked to SimpleOTA and there's
-nothing new to install yet.
+`registered` appears once: the board now has its own token. The last line
+means it successfully talked to SimpleOTA and there's nothing new to install
+yet. If you see `not registered (...)` or `registration failed` instead, see
+[When a device does not register](../simpleota/README.md#when-a-device-does-not-register).
 
 Press **Ctrl + ]** to exit the log viewer whenever you want (this detaches
 your terminal; it does not stop the board).
@@ -229,8 +232,10 @@ confirms: it should wake on the known-good build with `rolled_back` /
 component's task. Build and flash it as in steps 3 to 6, then test an update
 as in step 8 (upload `build/simpleota_polling.bin`). It checks once at boot
 and then hourly, so reset the board to check sooner. After the update it
-confirms the trial itself once Wi-Fi is up; the log shows `running build N
-(on trial)` and then the `confirmed` report.
+confirms the trial itself once it has checked in, and checks again 10 seconds
+later; the log shows `running build N (on trial)`, a successful check, and
+then the `confirmed` report. Until a check succeeds it tries again every
+10 seconds, and after the confirm timeout (120 seconds here) it rolls back.
 
 ## 12. Test anti-rollback and USB flashing (optional)
 
@@ -240,6 +245,19 @@ confirms the trial itself once Wi-Fi is up; the log shows `running build N
 | Serial-flash a different build over one SimpleOTA installed, with `image_build` left at 0 | The log warns `running an image SimpleOTA did not install; reporting build 0`, and the server offers the board its current release |
 | The same, with `.image_build` in `main.c` set to the build number SimpleOTA gave that exact `.bin` | The board reports that build and is not offered it again |
 | Serial-flash the same `.bin` that SimpleOTA installed | No warning; the board keeps its build |
+
+## 13. Test registration tokens (optional)
+
+| Test | Expected result |
+|---|---|
+| Reset a registered board | It checks in without `registered` in the log |
+| Deploy `examples/basic` with a registration token to a board that runs 1.2.0 with a project or device token | `not registered (approval_required)`, and the request appears under **Boards asking to register**; the trial is confirmed and the board stays on the new build. After **Allow registration** the log shows `registered` at a later check, and the `confirmed` report follows |
+| The same with `examples/polling`, and click **Allow registration** within the confirm timeout | `registered` during the trial, then `confirmed` |
+| The same with `examples/polling`, without **Allow registration** | Back on the 1.2.0 build after the confirm timeout, and it still checks in; `rolled_back` / `confirm_timeout` |
+| Deploy `examples/basic` with a wrong registration token to a board that runs 1.2.0 | `registration failed (HTTP 401)`; back on the 1.2.0 build after the confirm timeout, and it still checks in; `rolled_back` / `confirm_timeout` |
+| Deploy an update to a registered board, and let another one roll back | The board keeps its token both times: no `registered` in the log |
+| Serial-flash an image with another project's registration token | The log warns `flashed with another token; dropping the stored one`, and the board registers with the other project |
+| `erase-flash`, then flash the same image | `not registered (approval_required)` until you click **Allow registration** |
 
 ## Getting back to Arduino
 
@@ -256,9 +274,9 @@ toolchain.
 |---|---|
 | `. ~/esp/esp-idf/export.sh` | Load ESP-IDF into this terminal (every new terminal) |
 | `idf.py set-target esp32` | Pick your chip (once per project folder) |
-| `idf.py menuconfig` | Configure Wi-Fi + token |
+| `idf.py menuconfig` | Configure Wi-Fi + registration token |
 | `idf.py build` | Compile only |
-| `idf.py -p /dev/cu.usbserial-XXXX erase-flash` | Erase the whole flash (before switching partition layouts) |
+| `idf.py -p /dev/cu.usbserial-XXXX erase-flash` | Erase the whole flash, with the board's token (before switching partition layouts) |
 | `idf.py -p /dev/cu.usbserial-XXXX flash monitor` | Flash + watch logs |
 | `idf.py monitor` | Reattach the log viewer (board already flashed) |
 | `Ctrl + ]` | Exit the log viewer |

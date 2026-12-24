@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.3.0 (unreleased)
+
+Registration tokens, by moving to [SimpleOTAClient-core](https://github.com/wassie-dev/simpleOTAClient-core) 1.3.0 (commit `133f0b0`). `SIMPLEOTA_API_VERSION` is 1.3. Additions only: an app written for 1.2.0 builds unchanged, and compiled-in project and device tokens keep working for check-ins.
+
+### Added
+
+- **Registration tokens.** `simpleota_config_t::token` takes the project's registration token (`soto_reg_...`), the same for every device. A device registers with it on its first check, stores the device token the server answers with in NVS, and uses that for check-ins and status reports. No device token is compiled into the firmware. See *Tokens* in the README.
+- The stored token survives every OTA update and rollback. A serial flash of an image with a different token drops it, and erasing NVS loses it: the device then asks to register again, and waits for your permission on the dashboard if the project already has it.
+- A compiled-in device token is stored once the server confirms that it belongs to the device. From then on the device uses the stored token, also after the server rotates it.
+- In managed mode without `manual_confirm`, a registration answered with `approval_required` confirms a trial as a successful check-in does. The device stays on the new image and keeps asking to register until you allow it. No other answer without a token confirms a trial.
+
+### Changed
+
+- **Examples:** all three take a registration token in menuconfig. [examples/polling](examples/polling) confirms a new image only after it has checked in, and checks every 10 seconds during a trial, because a loop that waits an hour after a failed check misses the confirm timeout. If your polling loop is based on an earlier version, change it the same way before you move devices to a registration token: an image that is confirmed without a check-in stays, even when it cannot register.
+- `simpleota_init()` accepts a missing token when the device has one stored.
+- Three new NVS keys, `sota_dev_tok`, `sota_tok_src` and `sota_upd_image`, which earlier releases ignore. The existing keys and the order they are written in do not change.
+- A `confirmed` or `rolled_back` report that the server answers with 401 for the stored device token stays queued until the server accepts the device's token. In 1.2.0 any HTTP response counted as delivered.
+- On a device with a stored token, an update that cannot be noted in NVS fails with `update_end_failed`.
+- [examples/basic](examples/basic) is 3,904 bytes larger than with 1.2.0 on the ESP32 and 4,464 bytes on the ESP32-C6, with ESP-IDF 5.5.5.
+
+### Upgrading
+
+- To move devices in the field, see *Moving devices to a registration token* in the README. A device that the project already has and that moves from 1.2.0 or older waits for your permission on the dashboard. Nothing has to move: firmware with a project or device token keeps updating.
+- Flash 1.3.0 or newer when you move a device with a stored token to another project over serial. Earlier releases ignore the stored token and leave it in place, so a later update to 1.3.0 would find the token of the old project.
+
 ## 1.2.0
 
 Moves to [SimpleOTAClient-core](https://github.com/wassie-dev/simpleOTAClient-core) 1.2.0 (tag `v1.2.0`, commit `1fff3e4`), which includes core 1.1.0. `SIMPLEOTA_API_VERSION` is 1.2. Additions only: an app written for 1.0.1 builds unchanged, every new setting is off when left at zero, and nothing stored in NVS changes. TLS trust is unchanged: without `cert_pem` the component verifies against the ESP-IDF certificate bundle.

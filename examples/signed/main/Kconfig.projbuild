@@ -9,11 +9,13 @@ config EXAMPLE_WIFI_PASSWORD
     default "mypassword"
 
 config EXAMPLE_SIMPLEOTA_TOKEN
-    string "SimpleOTA project token"
-    default "paste-your-project-token"
+    string "SimpleOTA registration token"
+    default "paste-your-registration-token"
     help
-        Create a project at https://simpleota.com, then copy a project API
-        token with the device scope (Project -> API tokens).
+        Create a project at https://simpleota.com, then create a
+        registration token (soto_reg_...) on the project page. It is the
+        same for every device: each one registers with it, gets a token of
+        its own and keeps that in NVS. Never put a device token here.
 
 choice EXAMPLE_SECURITY_MODE
     prompt "Security mode"

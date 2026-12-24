@@ -2,13 +2,15 @@
  * SimpleOTA polling example: the app runs the update checks from its own
  * task instead of the component's managed task.
  *
- * Flow: bring up Wi-Fi, initialize SimpleOTA, then once an hour: confirm a
- * trial once the app is healthy, check in, and apply an offered update.
- * In polling mode the app must call simpleota_confirm(): an update that is
- * never confirmed rolls back after the confirm timeout.
+ * Flow: initialize SimpleOTA, bring up Wi-Fi, then once an hour check in and
+ * apply an offered update. On its first check the device registers with the
+ * project's registration token, gets a token of its own and keeps that in NVS
+ * for every later check. In polling mode the app must call
+ * simpleota_confirm(): this one does once a new image has checked in, and an
+ * update that is never confirmed rolls back after the confirm timeout.
  *
- * Configure Wi-Fi credentials and the token via `idf.py menuconfig`
- * (Example Configuration).
+ * Configure Wi-Fi credentials and the registration token via
+ * `idf.py menuconfig` (Example Configuration).
  */
 
 #include <inttypes.h>
@@ -24,22 +26,9 @@
 static const char *TAG = "example";
 
 #define CHECK_INTERVAL_MS (60 * 60 * 1000)
-#define TRIAL_POLL_MS (5 * 1000)
+#define TRIAL_RETRY_MS (10 * 1000)
 
-/* Stand-in for the app's own health check: sensors read, server reached. */
-static bool app_healthy(void) {
-    return example_wifi_is_connected();
-}
-
-static void check_for_update(void) {
-    bool update = false;
-    esp_err_t err = simpleota_check(&update);
-    if (err != ESP_OK) {
-        ESP_LOGW(TAG, "check failed (%s); trying again later", esp_err_to_name(err));
-        return;
-    }
-    if (!update) return;
-
+static void install_update(void) {
     ESP_LOGI(TAG, "update offered: %s", simpleota_last_offered_version());
     simpleota_result_t r = simpleota_apply(); /* restarts on success */
     switch (r) {
@@ -83,15 +72,23 @@ void app_main(void) {
     ESP_ERROR_CHECK(example_wifi_connect());
 
     for (;;) {
-        /* A trial must be confirmed within confirm_timeout_s, so while one
-         * runs, look again every few seconds; no update is applied until
-         * it is confirmed. */
+        bool update = false;
+        err = simpleota_check(&update);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "check failed (%s); trying again later", esp_err_to_name(err));
+        }
+
+        /* A successful check-in proves the network and the device's token.
+         * Add your app's own health check to it. Until the confirm, check
+         * again well within confirm_timeout_s. The check after the confirm
+         * reports it. */
         if (simpleota_is_trial_boot()) {
-            if (app_healthy()) ESP_ERROR_CHECK_WITHOUT_ABORT(simpleota_confirm());
-            vTaskDelay(pdMS_TO_TICKS(TRIAL_POLL_MS));
+            if (err == ESP_OK) ESP_ERROR_CHECK_WITHOUT_ABORT(simpleota_confirm());
+            vTaskDelay(pdMS_TO_TICKS(TRIAL_RETRY_MS));
             continue;
         }
-        check_for_update();
+
+        if (update) install_update();
         vTaskDelay(pdMS_TO_TICKS(CHECK_INTERVAL_MS));
     }
 }

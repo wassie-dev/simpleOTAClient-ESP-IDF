@@ -252,7 +252,7 @@ then the `confirmed` report. Until a check succeeds it tries again every
 |---|---|
 | Reset a registered board | It checks in without `registered` in the log |
 | Deploy `examples/basic` with a registration token to a board that runs 1.2.0 with a project or device token | `not registered (approval_required)`, and the request appears under **Boards asking to register**; the trial is confirmed and the board stays on the new build. After **Allow registration** the log shows `registered` at a later check, and the `confirmed` report follows |
-| The same with `examples/polling`, and click **Allow registration** within the confirm timeout | `registered` during the trial, then `confirmed` |
+| The same with `examples/polling`, and click **Allow registration** within about a minute of the first `not registered (approval_required)`: the board waits 60 seconds before it asks again, and must do so before the 120-second confirm timeout expires | `registered` during the trial, then `confirmed` |
 | The same with `examples/polling`, without **Allow registration** | Back on the 1.2.0 build after the confirm timeout, and it still checks in; `rolled_back` / `confirm_timeout` |
 | Deploy `examples/basic` with a wrong registration token to a board that runs 1.2.0 | `registration failed (HTTP 401)`; back on the 1.2.0 build after the confirm timeout, and it still checks in; `rolled_back` / `confirm_timeout` |
 | Deploy an update to a registered board, and let another one roll back | The board keeps its token both times: no `registered` in the log |

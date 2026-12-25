@@ -229,9 +229,12 @@ page. How long you have depends on how the image is confirmed:
   while it waits, so you can allow it whenever the request appears. It gets no
   updates until it has registered. After you allow it, it can take up to about
   `check_interval_s` until it asks again.
-- **Polling mode, or a check-in in your own health check:** the device rolls
-  back if you have not allowed it before the confirm timeout. It then checks
-  in with its old token again.
+- **Polling mode, or a check-in in your own health check:** after you allow
+  the device, it must ask to register again before the confirm timeout expires,
+  or it rolls back. That can take over a minute, because it waits 60 seconds
+  after each `approval_required` answer. A device that rolled back checks in
+  with its old token again. By default the first rollback pauses the
+  deployment, so after you allow the device, also resume the deployment.
 
 Two kinds of device do not wait. One whose ID the project does not have yet
 registers as a new device while **Accept new boards** is on. One that already

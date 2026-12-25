@@ -258,6 +258,8 @@ The log, with the tag `simpleota`, says why:
 | `not registered (...)` with another status | The registration token works. `registration_closed`: the device is new, and **Accept new boards** is off. `over_limit`: the device is new, and your plan has no room for it. `device_inactive`: the device is deactivated on the dashboard. `device_id_required`: `.device_id` is blank or longer than 64 characters |
 | `registration failed (HTTP 401)` | The server does not know the registration token, or it was revoked. Check `.token`, or create a new one |
 | `registration failed` with another number | Says nothing about the token. `-1`: usually no response, so check the network. `404`: the server at `.base_url` has no registration endpoint. `408`, `429` or `5xx`: the server is busy or down, and the device tries again |
+| `check: failed (HTTP 200)` right after `not registered (...)` | Normal while the device waits. The server answered the registration with HTTP 200 but gave no device token yet, so the device could not check in |
+| `check: failed (HTTP 401)` between registration attempts | Normal while a device with no stored token waits out the 60 seconds before it asks again. The check fails on the device without contacting the server, so it does not mean the registration token is bad. A bad one logs `registration failed (HTTP 401)` |
 
 ## API reference
 
@@ -517,9 +519,10 @@ change over OTA. A new layout reaches a device only through a serial flash.
 
 ## Footprint
 
-Measured with ESP-IDF 5.1.4 and size optimization
+Measured on component 1.0.0 with ESP-IDF 5.1.4 and size optimization
 (`CONFIG_COMPILER_OPTIMIZATION_SIZE=y`), building the `basic` example against
-the same project without SimpleOTA:
+the same project without SimpleOTA. Later releases are larger: 1.3.0 alone adds
+about 4 KB of flash to 1.2.0 (the changelog has the exact figures).
 
 | Target | Added to an app that already uses HTTPS, NVS and OTA | Added to a Wi-Fi-only app | `basic` example: free in a 1700 KB slot | `basic` example: free in a 1 MB slot |
 |---|---|---|---|---|
@@ -685,8 +688,8 @@ Two things the component cannot do for you:
   token, so check a request before you allow it. The same goes for a newly
   registered device until its first check-in. If the registration token
   leaks, revoke it on the dashboard: devices that already registered keep
-  working. Never put a project token with API access
-  in firmware. For a production fleet, consider
+  working. Never put a project token with API access in firmware. For a
+  production fleet, consider
   [Flash Encryption](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/security/flash-encryption.html)
   together with
   [NVS Encryption](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/storage/nvs_encryption.html).

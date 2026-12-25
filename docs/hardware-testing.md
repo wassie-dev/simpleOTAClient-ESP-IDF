@@ -91,8 +91,8 @@ Escape to go back).
    - **Wi-Fi password**
    - **SimpleOTA registration token**: create one on the project page of
      your SimpleOTA dashboard (it starts with `soto_reg_`). The Arduino
-     library uses the same token. The board registers with it once, gets a
-     device token of its own and keeps that in NVS.
+     library (version 1.3.0 or newer) uses the same token. The board registers
+     with it once, gets a device token of its own and keeps that in NVS.
 3. Press **Escape** repeatedly until it offers to save, choose **Save**,
    then **Exit**.
 

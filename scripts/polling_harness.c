@@ -42,7 +42,6 @@ static void require(bool ok, const char *what) {
 static esp_err_t nvs_flash_init(void) { return ESP_OK; }
 static esp_err_t nvs_flash_erase(void) { return ESP_OK; }
 static esp_err_t example_wifi_connect(void) { return ESP_OK; }
-static bool example_wifi_is_connected(void) { return true; }
 
 esp_err_t simpleota_init(const simpleota_config_t *config) {
     uint32_t timeout_s = config->confirm_timeout_s;

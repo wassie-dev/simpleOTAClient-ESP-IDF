@@ -41,8 +41,10 @@
  *   token, that firmware registers again when it carries a registration
  *   token, and otherwise uses its compiled-in one.
  * - When the server rejects the stored token, the device keeps it and asks
- *   to register again at each check. The server decides, and may wait for
- *   the project's owner to allow it. There is no time limit.
+ *   to register again when it checks, at most once a minute. That minute does
+ *   not apply when the server does not respond or answers 408, 429 or 5xx:
+ *   the next check asks again. The server decides, and may wait for the
+ *   project's owner to allow it. The device keeps asking, with no time limit.
  * - In managed mode without manual_confirm, a new image whose registration
  *   waits for the owner is confirmed, since it reached the server with a
  *   valid registration token. It stays, and keeps asking to register.

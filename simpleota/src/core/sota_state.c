@@ -29,10 +29,28 @@ typedef char sota_deployment_fits_report[
 #define K_RB_REASON "sota_rb_reason"
 #define K_OUTBOX "sota_outbox"
 #define K_IMAGE "sota_image"
+#define K_UPDATE "sota_upd_image"
+#define K_DEV_TOK "sota_dev_tok"
+#define K_TOK_SRC "sota_tok_src"
 
-static void get_str(const char *key, char *out, size_t cap)
+/* False when storage failed; a missing string is empty. */
+static bool get_str(const char *key, char *out, size_t cap)
 {
-    if (!sota_kv_get_str(key, out, cap)) out[0] = '\0';
+    sota_kv_read_t r = sota_kv_get_str(key, out, cap);
+    if (r != SOTA_KV_FOUND) out[0] = '\0';
+    return r != SOTA_KV_UNREADABLE;
+}
+
+/* False when storage failed; a missing or damaged note is empty. */
+static bool get_update(sota_update_t *out)
+{
+    sota_update_t u;
+    sota_kv_read_t r = sota_kv_get_blob(K_UPDATE, &u, sizeof(u));
+    if (r == SOTA_KV_FOUND && sota_field_terminated(u.from, sizeof(u.from)) &&
+        sota_field_terminated(u.to, sizeof(u.to))) {
+        *out = u;
+    }
+    return r != SOTA_KV_UNREADABLE;
 }
 
 /* The version label as stored: empty when it is too long to keep. */
@@ -62,7 +80,7 @@ void sota_state_load(sota_state_t *st)
     sota_kv_get_u32(K_BUILD, &st->live.build);
     get_str(K_HASH, st->live.hash, sizeof(st->live.hash));
     get_str(K_VER, st->live.version, sizeof(st->live.version));
-    sota_kv_get_u8(K_TRIAL, &st->trial);
+    bool trial_read = sota_kv_get_u8(K_TRIAL, &st->trial) != SOTA_KV_UNREADABLE;
     sota_kv_get_u8(K_STAGED, &st->staged);
     sota_kv_get_u32(K_NEW_PART, &st->new_part);
     sota_kv_get_u32(K_PREV_PART, &st->prev_part);
@@ -70,10 +88,13 @@ void sota_state_load(sota_state_t *st)
     get_str(K_PREV_HASH, st->prev.hash, sizeof(st->prev.hash));
     get_str(K_PREV_VER, st->prev.version, sizeof(st->prev.version));
     get_str(K_DEP, st->deployment, sizeof(st->deployment));
-    sota_kv_get_u32(K_REPORT_BUILD, &st->report_build);
-    sota_kv_get_u8(K_CONF_PEND, &st->conf_pend);
+    bool build_read = sota_kv_get_u32(K_REPORT_BUILD, &st->report_build) != SOTA_KV_UNREADABLE;
+    bool pend_read = sota_kv_get_u8(K_CONF_PEND, &st->conf_pend) != SOTA_KV_UNREADABLE;
     get_str(K_RB_REASON, st->rb_reason, sizeof(st->rb_reason));
-    get_str(K_IMAGE, st->image_id, sizeof(st->image_id));
+    bool image_read = get_str(K_IMAGE, st->image_id, sizeof(st->image_id));
+    bool update_read = get_update(&st->update);
+    st->origin_unreadable =
+        !(trial_read && build_read && pend_read && image_read && update_read);
 }
 
 bool sota_state_stage_trial(const sota_identity_t *prev, const sota_identity_t *next,
@@ -118,6 +139,16 @@ bool sota_state_set_image_id(const char *image_id)
     return sota_kv_set_str(K_IMAGE, image_id);
 }
 
+bool sota_state_save_update(const sota_update_t *update)
+{
+    return sota_kv_set_blob(K_UPDATE, update, sizeof(*update));
+}
+
+bool sota_state_clear_update(void)
+{
+    return sota_kv_erase(K_UPDATE);
+}
+
 bool sota_state_mark_rolled_back(const sota_state_t *st, const char *reason)
 {
     return set_identity(K_BUILD, K_HASH, K_VER, &st->prev) &&
@@ -149,10 +180,35 @@ bool sota_state_drop_trial(void)
     return ok;
 }
 
+void sota_state_load_tokens(sota_tokens_t *tokens)
+{
+    bool device_read = get_str(K_DEV_TOK, tokens->device, sizeof(tokens->device));
+    bool source_read = get_str(K_TOK_SRC, tokens->source, sizeof(tokens->source));
+    tokens->unreadable = !(device_read && source_read);
+}
+
+bool sota_state_save_device_token(const char *token)
+{
+    return strlen(token) <= SOTA_DEVICE_TOKEN_MAX && sota_kv_set_str(K_DEV_TOK, token);
+}
+
+bool sota_state_set_token_source(const char *source)
+{
+    return sota_kv_set_str(K_TOK_SRC, source);
+}
+
+bool sota_state_drop_device_token(void)
+{
+    if (!sota_kv_erase(K_DEV_TOK)) return false;
+    sota_kv_erase(K_TOK_SRC);
+    return true;
+}
+
 void sota_state_load_outbox(sota_outbox_t *box)
 {
     sota_outbox_t stored;
-    if (sota_kv_get_blob(K_OUTBOX, &stored, sizeof(stored)) && sota_outbox_valid(&stored)) {
+    if (sota_kv_get_blob(K_OUTBOX, &stored, sizeof(stored)) == SOTA_KV_FOUND &&
+        sota_outbox_valid(&stored)) {
         *box = stored;
     } else {
         sota_outbox_init(box);

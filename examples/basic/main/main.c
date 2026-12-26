@@ -1,15 +1,17 @@
 /**
  * SimpleOTA basic example: managed OTA updates for an ESP-IDF project.
  *
- * Flow: bring up Wi-Fi, initialize SimpleOTA with a project token, start the
- * managed task. The component checks for updates on an interval, downloads
- * and flashes offered firmware (SHA-256 verified), reboots into it as a
- * trial, and confirms it on the first successful check-in after boot. If
- * the new image crashes, hangs or never confirms, the device rolls back to
- * this image.
+ * Flow: bring up Wi-Fi, initialize SimpleOTA with the project's registration
+ * token, start the managed task. On its first check the device registers,
+ * gets a token of its own and keeps that in NVS for every later check. The
+ * component checks for updates on an interval, downloads and flashes offered
+ * firmware (SHA-256 verified), reboots into it as a trial, and confirms it on
+ * the first successful check-in after boot, or when its registration waits
+ * for your approval. If the new image crashes, hangs or never confirms, the
+ * device rolls back to this image.
  *
- * Configure Wi-Fi credentials and the token via `idf.py menuconfig`
- * (Example Configuration).
+ * Configure Wi-Fi credentials and the registration token via
+ * `idf.py menuconfig` (Example Configuration).
  */
 
 #include <inttypes.h>

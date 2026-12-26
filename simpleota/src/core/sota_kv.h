@@ -21,15 +21,23 @@
 extern "C" {
 #endif
 
-/** Read a value. False, with *out untouched, when the key is missing, has
- *  another type, or (strings) does not fit in cap bytes with its NUL. */
+/** What a read found. */
+typedef enum {
+    SOTA_KV_MISSING = 0, /**< No usable value: no such key, another type, or
+                              another size than asked for. */
+    SOTA_KV_FOUND,       /**< *out holds it. */
+    SOTA_KV_UNREADABLE,  /**< Storage failed: there may be a value. */
+} sota_kv_read_t;
+
+/** Read a value. *out changes only with SOTA_KV_FOUND. */
 /** @{ */
-bool sota_kv_get_u8(const char *key, uint8_t *out);
-bool sota_kv_get_u32(const char *key, uint32_t *out);
-bool sota_kv_get_str(const char *key, char *out, size_t cap);
+sota_kv_read_t sota_kv_get_u8(const char *key, uint8_t *out);
+sota_kv_read_t sota_kv_get_u32(const char *key, uint32_t *out);
 /** @} */
-/** A blob of exactly len bytes; false for any other length. */
-bool sota_kv_get_blob(const char *key, void *out, size_t len);
+/** A string of at most cap bytes with its NUL. */
+sota_kv_read_t sota_kv_get_str(const char *key, char *out, size_t cap);
+/** A blob of exactly len bytes. */
+sota_kv_read_t sota_kv_get_blob(const char *key, void *out, size_t len);
 
 /** Write a value. False when it did not reach storage. */
 /** @{ */

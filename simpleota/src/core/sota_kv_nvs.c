@@ -13,9 +13,9 @@
 
 #define SOTA_KV_NAMESPACE "simpleota"
 
-static bool open_ns(nvs_open_mode_t mode, nvs_handle_t *h)
+static bool open_to_write(nvs_handle_t *h)
 {
-    return nvs_open(SOTA_KV_NAMESPACE, mode, h) == ESP_OK;
+    return nvs_open(SOTA_KV_NAMESPACE, NVS_READWRITE, h) == ESP_OK;
 }
 
 /* Close after a write; true when the write and its commit both succeeded. */
@@ -26,78 +26,91 @@ static bool finish_write(nvs_handle_t h, esp_err_t err)
     return err == ESP_OK;
 }
 
-bool sota_kv_get_u8(const char *key, uint8_t *out)
+static sota_kv_read_t read_result(esp_err_t err)
 {
-    nvs_handle_t h;
-    if (!open_ns(NVS_READONLY, &h)) return false;
-    uint8_t v;
-    bool ok = nvs_get_u8(h, key, &v) == ESP_OK;
-    nvs_close(h);
-    if (ok) *out = v;
-    return ok;
+    if (err == ESP_OK) return SOTA_KV_FOUND;
+    return err == ESP_ERR_NVS_NOT_FOUND || err == ESP_ERR_NVS_TYPE_MISMATCH ? SOTA_KV_MISSING
+                                                                            : SOTA_KV_UNREADABLE;
 }
 
-bool sota_kv_get_u32(const char *key, uint32_t *out)
+sota_kv_read_t sota_kv_get_u8(const char *key, uint8_t *out)
 {
     nvs_handle_t h;
-    if (!open_ns(NVS_READONLY, &h)) return false;
-    uint32_t v;
-    bool ok = nvs_get_u32(h, key, &v) == ESP_OK;
+    esp_err_t err = nvs_open(SOTA_KV_NAMESPACE, NVS_READONLY, &h);
+    if (err != ESP_OK) return read_result(err);
+    uint8_t v = 0;
+    err = nvs_get_u8(h, key, &v);
     nvs_close(h);
-    if (ok) *out = v;
-    return ok;
+    if (err == ESP_OK) *out = v;
+    return read_result(err);
 }
 
-bool sota_kv_get_str(const char *key, char *out, size_t cap)
+sota_kv_read_t sota_kv_get_u32(const char *key, uint32_t *out)
 {
     nvs_handle_t h;
-    if (!open_ns(NVS_READONLY, &h)) return false;
+    esp_err_t err = nvs_open(SOTA_KV_NAMESPACE, NVS_READONLY, &h);
+    if (err != ESP_OK) return read_result(err);
+    uint32_t v = 0;
+    err = nvs_get_u32(h, key, &v);
+    nvs_close(h);
+    if (err == ESP_OK) *out = v;
+    return read_result(err);
+}
+
+sota_kv_read_t sota_kv_get_str(const char *key, char *out, size_t cap)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(SOTA_KV_NAMESPACE, NVS_READONLY, &h);
+    if (err != ESP_OK) return read_result(err);
     size_t len = 0;
-    bool ok = nvs_get_str(h, key, NULL, &len) == ESP_OK && len <= cap &&
-              nvs_get_str(h, key, out, &len) == ESP_OK;
+    err = nvs_get_str(h, key, NULL, &len);
+    bool fits = len <= cap;
+    if (err == ESP_OK && fits) err = nvs_get_str(h, key, out, &len);
     nvs_close(h);
-    return ok;
+    return fits ? read_result(err) : SOTA_KV_MISSING;
 }
 
-bool sota_kv_get_blob(const char *key, void *out, size_t len)
+sota_kv_read_t sota_kv_get_blob(const char *key, void *out, size_t len)
 {
     nvs_handle_t h;
-    if (!open_ns(NVS_READONLY, &h)) return false;
+    esp_err_t err = nvs_open(SOTA_KV_NAMESPACE, NVS_READONLY, &h);
+    if (err != ESP_OK) return read_result(err);
     size_t stored = 0;
-    bool ok = nvs_get_blob(h, key, NULL, &stored) == ESP_OK && stored == len &&
-              nvs_get_blob(h, key, out, &stored) == ESP_OK;
+    err = nvs_get_blob(h, key, NULL, &stored);
+    bool fits = err != ESP_OK || stored == len;
+    if (err == ESP_OK && fits) err = nvs_get_blob(h, key, out, &stored);
     nvs_close(h);
-    return ok;
+    return fits ? read_result(err) : SOTA_KV_MISSING;
 }
 
 bool sota_kv_set_u8(const char *key, uint8_t value)
 {
     nvs_handle_t h;
-    return open_ns(NVS_READWRITE, &h) && finish_write(h, nvs_set_u8(h, key, value));
+    return open_to_write(&h) && finish_write(h, nvs_set_u8(h, key, value));
 }
 
 bool sota_kv_set_u32(const char *key, uint32_t value)
 {
     nvs_handle_t h;
-    return open_ns(NVS_READWRITE, &h) && finish_write(h, nvs_set_u32(h, key, value));
+    return open_to_write(&h) && finish_write(h, nvs_set_u32(h, key, value));
 }
 
 bool sota_kv_set_str(const char *key, const char *value)
 {
     nvs_handle_t h;
-    return open_ns(NVS_READWRITE, &h) && finish_write(h, nvs_set_str(h, key, value));
+    return open_to_write(&h) && finish_write(h, nvs_set_str(h, key, value));
 }
 
 bool sota_kv_set_blob(const char *key, const void *value, size_t len)
 {
     nvs_handle_t h;
-    return open_ns(NVS_READWRITE, &h) && finish_write(h, nvs_set_blob(h, key, value, len));
+    return open_to_write(&h) && finish_write(h, nvs_set_blob(h, key, value, len));
 }
 
 bool sota_kv_erase(const char *key)
 {
     nvs_handle_t h;
-    if (!open_ns(NVS_READWRITE, &h)) return false;
+    if (!open_to_write(&h)) return false;
     esp_err_t err = nvs_erase_key(h, key);
     return finish_write(h, err == ESP_ERR_NVS_NOT_FOUND ? ESP_OK : err);
 }

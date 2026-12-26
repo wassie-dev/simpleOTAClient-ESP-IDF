@@ -21,11 +21,37 @@
  * Quick start:
  * @code
  * simpleota_config_t cfg = {0};      // {} in an Arduino sketch
- * cfg.token = "sota_pk_...";        // project (or device) token
+ * cfg.token = "soto_reg_...";       // the project's registration token
  * cfg.is_connected = wifi_up;       // or start after the IP arrives
  * ESP_ERROR_CHECK(simpleota_init(&cfg));
  * ESP_ERROR_CHECK(simpleota_start());
  * @endcode
+ *
+ * Tokens: put the project's registration token (`soto_reg_...`) in the
+ * firmware, the same one for every device. It only registers: on its first
+ * check a device gets a token of its own, stores it in NVS, and uses that
+ * for everything else, so the device's own token is never in the firmware
+ * (since API 1.3).
+ * - An OTA update never drops the stored token, whatever token the new
+ *   image carries, or none.
+ * - A USB flash of an image with a different token drops it, so a device
+ *   moved to another project never uses its old token there. One with no
+ *   token keeps it. A flash into the slot of an unconfirmed update can still
+ *   roll back to the previous firmware. If the flash dropped the stored
+ *   token, that firmware registers again when it carries a registration
+ *   token, and otherwise uses its compiled-in one.
+ * - When the server rejects the stored token, the device keeps it and asks
+ *   to register again when it checks, at most once a minute. That minute does
+ *   not apply when the server does not respond or answers 408, 429 or 5xx:
+ *   the next check asks again. The server decides, and may wait for the
+ *   project's owner to allow it. The device keeps asking, with no time limit.
+ * - In managed mode without manual_confirm, a new image whose registration
+ *   waits for the owner is confirmed, since it reached the server with a
+ *   valid registration token. It stays, and keeps asking to register.
+ * - The project and device tokens (`soto_proj_...`, `soto_dev_...`) of
+ *   earlier releases still work compiled in. A device token is also stored
+ *   once the server confirms that it belongs to this device. While a token
+ *   is stored, a compiled-in one of these kinds is not used.
  *
  * The device needs a partition table with two OTA app slots, which
  * Arduino-ESP32's default has. On ESP-IDF, rollback by the bootloader needs
@@ -84,7 +110,7 @@ extern "C" {
  * @{
  */
 #define SIMPLEOTA_API_VERSION_MAJOR 1 /**< Breaking changes. */
-#define SIMPLEOTA_API_VERSION_MINOR 2 /**< Additions. */
+#define SIMPLEOTA_API_VERSION_MINOR 3 /**< Additions. */
 /** A version as one comparable number. */
 #define SIMPLEOTA_API_VERSION_NUM(major, minor) ((major) * 1000 + (minor))
 /** This header's version, as SIMPLEOTA_API_VERSION_NUM() gives it. */
@@ -167,8 +193,9 @@ typedef enum {
  *   after its last byte), or was not the offer's `size` (without one, its
  *   Content-Length).
  * - `checksum_mismatch`: the download did not match its SHA-256.
- * - `update_end_failed`: the image failed ESP-IDF's check, or the boot slot
- *   could not be switched.
+ * - `update_end_failed`: the image failed ESP-IDF's check, the boot slot
+ *   could not be switched, or NVS failed on a device that has, or may have,
+ *   a stored token.
  * - `state_save_failed`: the trial record could not be saved.
  *
  * `reason` for SIMPLEOTA_EVENT_ROLLING_BACK: `confirm_timeout`, or the reset
@@ -199,7 +226,9 @@ typedef struct {
  * copied at init; the struct and its strings need not outlive the call.
  */
 typedef struct {
-    const char *token;             /**< Required. Project token or per-device token. */
+    const char *token;             /**< The project's registration token, or a project or
+                                        device token (see Tokens above). Required,
+                                        unless the device already stored its own. */
     const char *base_url;          /**< Default: "https://simpleota.com". Must be https://
                                         with a host; anything else fails init. */
     const char *device_id;         /**< Default: Wi-Fi STA MAC "aa:bb:cc:dd:ee:ff". */
@@ -241,8 +270,9 @@ typedef struct {
                                         Clamped to [10, 86400]. */
     bool manual_confirm;           /**< Managed mode: true = the app calls
                                         simpleota_confirm(); false = the first
-                                        successful check-in confirms. Polling mode always
-                                        needs simpleota_confirm(). */
+                                        successful check-in confirms, or a registration
+                                        that waits for the owner's approval. Polling
+                                        mode always needs simpleota_confirm(). */
     bool disable_auto_reboot;      /**< true: the app calls simpleota_reboot_for_update(). */
 
     /** Pinned public keys for signed firmware, at most 2. Parsed at init,
@@ -321,14 +351,15 @@ typedef struct {
  *
  * @param config  The configuration; copied, so it need not outlive the call.
  * @retval ESP_OK                 Ready.
- * @retval ESP_ERR_INVALID_ARG    A missing token or one with control
- *                                characters, an unparseable signing key, a
- *                                security_mode out of range, a signed mode
- *                                without a key, STRICT without a project_id,
- *                                a project_id that is not a lowercase
- *                                hyphenated UUID, a base_url that is not
- *                                https://, or a signing key or signed mode in
- *                                a build without signed updates.
+ * @retval ESP_ERR_INVALID_ARG    A missing token when the device has none
+ *                                stored, one with control characters, an
+ *                                unparseable signing key, a security_mode
+ *                                out of range, a signed mode without a key,
+ *                                STRICT without a project_id, a project_id
+ *                                that is not a lowercase hyphenated UUID, a
+ *                                base_url that is not https://, or a signing
+ *                                key or signed mode in a build without signed
+ *                                updates.
  * @retval ESP_ERR_INVALID_STATE  Already initialized, or neither the
  *                                certificate bundle nor a cert_pem is
  *                                available.
@@ -338,7 +369,8 @@ esp_err_t simpleota_init(const simpleota_config_t *config);
 
 /**
  * Start the managed background task: check on the interval, apply what is
- * offered, confirm a trial on its first successful check-in (unless
+ * offered, confirm a trial on its first successful check-in or on a
+ * registration that waits for the owner's approval (unless
  * manual_confirm), and post reports. On a trial boot the confirm timeout
  * rolls back also without the task. Calling it again does nothing.
  *
@@ -367,7 +399,10 @@ esp_err_t simpleota_check_now(void);
 
 /**
  * Polling mode: check in, and keep any offer for simpleota_apply(). Sends
- * queued reports first, except during a trial.
+ * queued reports first, except during a trial. Registers first when the
+ * device needs a token: at most once a minute while the server answers
+ * without giving one, but at every call while it does not respond or
+ * answers 408, 429 or 5xx, so space the calls out.
  * @code
  * bool update = false;
  * if (simpleota_check(&update) == ESP_OK && update) simpleota_apply();
@@ -378,7 +413,8 @@ esp_err_t simpleota_check_now(void);
  * @retval ESP_OK                 The server answered. An offer it sent that
  *                                cannot be used logs a warning and counts as
  *                                no update.
- * @retval ESP_FAIL               No response, or not a 2xx: try again later.
+ * @retval ESP_FAIL               No response, not a 2xx, or the device is not
+ *                                registered yet: try again later.
  * @retval ESP_ERR_INVALID_ARG    update_available is NULL.
  * @retval ESP_ERR_INVALID_STATE  Not initialized, or (with a warning) the
  *                                managed task runs.

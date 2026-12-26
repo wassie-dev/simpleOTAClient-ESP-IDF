@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief What sota_engine.c and sota_apply.c share. Not for the
+ * @brief What sota_engine.c, sota_apply.c and sota_token.c share. Not for the
  * API layer.
  */
 
@@ -18,7 +18,13 @@ extern bool sota_engine_waiting;
 void sota_engine_emit(sota_engine_t *e, sota_event_id_t id, const char *reason,
                       uint32_t build, size_t done, size_t total);
 
-/** Post one status event. -1 when there is no deployment or no response. */
+/** Post body to an API path with token, retrying once outside a trial.
+ *  Returns the HTTP status, or -1 when there was no response. */
+int sota_engine_post(sota_engine_t *e, const char *token, const char *path, const char *body,
+                     char *resp, size_t cap, uint32_t *retry_after_s);
+
+/** Post one status event. -1 when there is no deployment or no response,
+ *  401 when the device has no token to post with. */
 int sota_engine_post_status(sota_engine_t *e, const char *event, const char *reason,
                             const char *deployment, uint32_t build);
 

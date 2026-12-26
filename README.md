@@ -18,7 +18,9 @@ rendered on the registry page).
 
 Complete example projects: [examples/basic](examples/basic) (managed mode),
 [examples/polling](examples/polling) (the app runs the checks) and
-[examples/signed](examples/signed). The examples build against the in-repo
+[examples/signed](examples/signed). All three carry the project's registration
+token, so one image serves every device (see
+[Tokens](simpleota/README.md#tokens)). The examples build against the in-repo
 component via a local override, so they always exercise the checked-out code.
 
 New to ESP-IDF, or want to test on real hardware? See

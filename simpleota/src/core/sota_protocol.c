@@ -76,8 +76,14 @@ static writer_t writer(char *out, size_t cap)
     return w;
 }
 
+static void put_true(writer_t *w, const char *key)
+{
+    put_key(w, key);
+    put(w, "true");
+}
+
 bool sota_protocol_check_body(const sota_device_info_t *dev, const sota_identity_t *live,
-                              const char *version_label, char *out, size_t cap)
+                              const char *version_label, bool in_trial, char *out, size_t cap)
 {
     writer_t w = writer(out, cap);
     put(&w, "{");
@@ -90,10 +96,8 @@ bool sota_protocol_check_body(const sota_device_info_t *dev, const sota_identity
     put_opt_str(&w, "hardware_revision", dev->hardware_revision);
     put_opt_str(&w, "partition_profile", dev->partition_profile);
     put_opt_str(&w, "security_mode", dev->security_mode);
-    if (dev->require_manifest) {
-        put_key(&w, "require_manifest");
-        put(&w, "true");
-    }
+    if (dev->require_manifest) put_true(&w, "require_manifest");
+    if (in_trial) put_true(&w, "in_trial");
     put_opt_str(&w, "channel", dev->channel);
     put_opt_str(&w, "version_label", version_label);
     put_opt_str(&w, "current_hash", live->hash);
@@ -102,6 +106,23 @@ bool sota_protocol_check_body(const sota_device_info_t *dev, const sota_identity
         put_key(&w, "labels");
         put(&w, dev->labels_json);
     }
+    put(&w, "}");
+    return w.ok;
+}
+
+bool sota_protocol_register_body(const sota_device_info_t *dev, bool in_trial,
+                                 const char *token_hash, char *out, size_t cap)
+{
+    writer_t w = writer(out, cap);
+    put(&w, "{");
+    put_str(&w, "device_id", dev->device_id);
+    put_str(&w, "framework", dev->framework);
+    put_str(&w, "chip_family", dev->chip_family);
+    put_opt_str(&w, "board_id", dev->board_id);
+    put_opt_str(&w, "hardware_revision", dev->hardware_revision);
+    put_opt_str(&w, "partition_profile", dev->partition_profile);
+    if (in_trial) put_true(&w, "in_trial");
+    put_opt_str(&w, "current_token_hash", token_hash);
     put(&w, "}");
     return w.ok;
 }
@@ -207,4 +228,25 @@ sota_check_result_t sota_protocol_parse_check(const char *resp, sota_offer_t *of
 bool sota_protocol_check_status(const char *resp, char *out, size_t cap)
 {
     return sota_json_get_string(resp, "status", out, cap);
+}
+
+sota_register_result_t sota_protocol_parse_register(const char *resp, sota_registration_t *out)
+{
+    get_opt(resp, "status", out->status, sizeof(out->status));
+    get_opt(resp, "device_token", out->device_token, sizeof(out->device_token));
+    if (out->device_token[0]) return SOTA_REGISTER_TOKEN;
+    if (strcmp(out->status, "keep_token") == 0) return SOTA_REGISTER_KEEP;
+    if (strcmp(out->status, "approval_required") == 0) return SOTA_REGISTER_WAITING;
+    return SOTA_REGISTER_REFUSED;
+}
+
+bool sota_protocol_device_token_confirmed(const char *resp)
+{
+    bool confirmed = false;
+    return sota_json_get_bool(resp, "device_token_confirmed", &confirmed) && confirmed;
+}
+
+bool sota_protocol_replacement_token(const char *resp, char *out, size_t cap)
+{
+    return sota_json_get_string(resp, "device_token", out, cap);
 }

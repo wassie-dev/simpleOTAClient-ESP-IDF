@@ -1,7 +1,8 @@
 /**
  * @file
  * @brief Writing an update into the next app slot. Implemented by
- * the platform port (esp_ota_* on ESP32) and the host tests' fake.
+ * the platform port (esp_ota_* on ESP32) and the host tests' fake, except
+ * sota_image_finish().
  *
  * One write at a time. Nothing here makes the image bootable: the engine
  * saves the trial record first and then switches the slot (sota_boot.h).
@@ -13,6 +14,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+#include "sota_boot.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -41,7 +44,15 @@ bool sota_image_write(const uint8_t *buf, size_t len);
 void sota_image_abort(void);
 
 /** End the write and check the image is one the bootloader can start. The
- *  write is over either way. */
+ *  write is over either way. id gets the image's fingerprint, of which
+ *  sota_boot_info_t::image_id is a prefix once it runs, or an empty string
+ *  when unknown. */
+bool sota_image_close(char id[SOTA_IMAGE_ID_LEN + 1]);
+
+/** sota_image_close(), and note the image in storage while its slot cannot
+ *  boot yet, so that the next boot can tell it from one flashed another
+ *  way. False when the image is no good, or when the next boot could lose a
+ *  stored device token or use a dropped one. Implemented by the engine. */
 bool sota_image_finish(void);
 
 #ifdef __cplusplus

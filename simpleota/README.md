@@ -219,14 +219,14 @@ never stored a device token, and the new image no longer contains the old
 one. So a device that moves from one of them cannot show the server that it
 is that device, whether it used a project token or a device token. The same
 goes for a device on 1.3.0 or newer that still uses a project token. The
-server answers `approval_required`, and the request appears on the project
-page under **Boards asking to register**. Check it (see
+server answers `approval_required`, and the device is marked **Waiting to
+register** in the **Devices** list. Check the request (see
 [When a device does not register](#when-a-device-does-not-register)), then
-click **Allow selected** there, or **Allow registration** on the device's
-page. How long you have depends on how the image is confirmed:
+select the device in the list and click **Allow registration**, or do so on
+the device's page. How long you have depends on how the image is confirmed:
 
 - **Managed mode without `.manual_confirm`:** the device keeps the new image
-  while it waits, so you can allow it whenever the request appears. It gets no
+  while it waits, so you can allow it whenever you see it waiting. It gets no
   updates until it has registered. After you allow it, it can take up to about
   `check_interval_s` until it asks again.
 - **Polling mode, or a check-in in your own health check:** after you allow
@@ -254,7 +254,7 @@ The log, with the tag `simpleota`, says why:
 
 | Log line | Meaning |
 |---|---|
-| `not registered (approval_required)` | The registration token works, so do not replace it. The project already has a device with this ID, and this one did not show that device's current token, so it waits for you. That is expected when its NVS was erased, when it was flashed over serial with another token, when you revoked its token, or when it [moved over the air](#moving-devices-to-a-registration-token) from 1.2.0 or older. Click **Allow registration** on the device's dashboard page only if you erased or reflashed this device, or checked on the device itself that it runs a build with a registration token. Otherwise the request may come from another board that uses its ID, so click **Refuse**. A device that you refused gets the same answer each time it asks |
+| `not registered (approval_required)` | The registration token works, so do not replace it. The project already has a device with this ID, and this one did not show that device's current token, so it waits for you. That is expected when its NVS was erased, when it was flashed over serial with another token, when you revoked its token, or when it [moved over the air](#moving-devices-to-a-registration-token) from 1.2.0 or older. Click **Allow registration** only if you erased or reflashed this device, or checked on the device itself that it runs a build with a registration token. Otherwise the request may come from another board that uses its ID, so leave it: that board cannot register until you allow it |
 | `not registered (...)` with another status | The registration token works. `registration_closed`: the device is new, and **Accept new boards** is off. `over_limit`: the device is new, and your plan has no room for it. `device_inactive`: the device is deactivated on the dashboard. `device_id_required`: `.device_id` is blank or longer than 64 characters |
 | `registration failed (HTTP 401)` | The server does not know the registration token, or it was revoked. Check `.token`, or create a new one |
 | `registration failed` with another number | Says nothing about the token. `-1`: usually no response, so check the network. `404`: the server at `.base_url` has no registration endpoint. `408`, `429` or `5xx`: the server is busy or down, and the device tries again |

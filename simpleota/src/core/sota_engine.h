@@ -51,7 +51,8 @@ typedef enum {
 
 /** What sota_engine_confirm() did. */
 typedef enum {
-    SOTA_CONFIRM_DONE,     /**< The trial is over and its report queued. */
+    SOTA_CONFIRM_DONE,     /**< The trial is over; its report is queued now, or once
+                                storage can be read. */
     SOTA_CONFIRM_NO_TRIAL, /**< Nothing to confirm, or a rollback is under way. */
     SOTA_CONFIRM_FAILED,   /**< The bootloader could not record it; the trial goes on. */
 } sota_confirm_result_t;
@@ -61,7 +62,7 @@ typedef struct {
     const char *token;          /**< The compiled-in token (sota_token.h). NULL or
                                      empty: only a stored device token. */
     const char *server_url;     /**< NULL: SOTA_DEFAULT_SERVER_URL. */
-    sota_device_info_t device;  /**< Sent on every check-in. */
+    sota_device_info_t device;  /**< Sent on every check-in, and in part to register. */
     const char *version_label;  /**< NULL: the stored one. */
     const char *project_id;     /**< The project the device belongs to, as its
                                      manifests name it. NULL: manifests are

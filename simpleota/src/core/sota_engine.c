@@ -122,7 +122,7 @@ int sota_engine_post(sota_engine_t *e, const char *token, const char *path, cons
         if (i) sota_sys_sleep_ms(RETRY_DELAY_MS);
         int status = sota_net_post(e->cfg.user, url, token, body, resp, cap, retry_after_s);
         if (status <= 0) continue;
-        if ((status == 401 || status == 403) && !e->auth_warned) {
+        if ((status == HTTP_UNAUTHORIZED || status == 403) && !e->auth_warned) {
             e->auth_warned = true;
             SOTA_LOGW("server rejected the token (HTTP %d)", status);
         }
@@ -210,25 +210,25 @@ static void send_reports(sota_engine_t *e)
     }
 }
 
-/* The record's update is accepted: queue its confirmed report and drop it.
- * While the token is unsettled the record stays for a later boot or check:
- * it may be all that tells how the image got here. */
-static void accept_record(sota_engine_t *e)
+/* Queue the record's report and drop the record. While the token is
+ * unsettled the record stays for a later boot or check: it may be all that
+ * tells how the image got here. */
+static void close_record(sota_engine_t *e, const char *event, const char *reason)
 {
     if (e->token_unsettled) return;
-    queue_report(e, "confirmed", NULL, e->st.deployment, e->st.report_build);
+    queue_report(e, event, reason, e->st.deployment, e->st.report_build);
     sota_state_drop_trial();
     sota_engine_reload(e);
 }
 
-/* The record ended in a rollback: report it and drop it, or keep it as
- * accept_record() does. */
+static void accept_record(sota_engine_t *e)
+{
+    close_record(e, "confirmed", NULL);
+}
+
 static void report_rollback(sota_engine_t *e, const char *reason)
 {
-    if (e->token_unsettled) return;
-    queue_report(e, "rolled_back", reason, e->st.deployment, e->st.report_build);
-    sota_state_drop_trial();
-    sota_engine_reload(e);
+    close_record(e, "rolled_back", reason);
 }
 
 /* ---------------------------------------------------------------------------

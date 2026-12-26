@@ -30,8 +30,9 @@ extern "C" {
 
 #define SOTA_PATH_REGISTER "/api/v1/ota/register/" /**< Registration path, after the base URL. */
 
-/** What the device says about itself on every check-in. NULL members are
- *  left out of the body; device_id, framework and chip_family are required. */
+/** What the device says about itself on every check-in, and in part when it
+ *  registers (sota_protocol_register_body()). NULL members are left out of
+ *  the body; device_id, framework and chip_family are required. */
 typedef struct {
     const char *device_id;          /**< Stable per-unit identifier. */
     const char *framework;          /**< "arduino" or "esp_idf" */

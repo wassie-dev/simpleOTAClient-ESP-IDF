@@ -2,7 +2,7 @@
 
 ## 1.3.0 (unreleased)
 
-Registration tokens, by moving to [SimpleOTAClient-core](https://github.com/wassie-dev/simpleOTAClient-core) 1.3.0 (commit `1ff04ab`). `SIMPLEOTA_API_VERSION` is 1.3. Additions only: an app written for 1.2.0 builds unchanged, and compiled-in project and device tokens keep working for check-ins.
+Registration tokens, by moving to [SimpleOTAClient-core](https://github.com/wassie-dev/simpleOTAClient-core) 1.3.0 (tag `v1.3.0`, commit `d6b86ae`). `SIMPLEOTA_API_VERSION` is 1.3. Additions only: an app written for 1.2.0 builds unchanged, and compiled-in project and device tokens keep working for check-ins.
 
 ### Added
 
@@ -18,7 +18,7 @@ Registration tokens, by moving to [SimpleOTAClient-core](https://github.com/wass
 - Three new NVS keys, `sota_dev_tok`, `sota_tok_src` and `sota_upd_image`, which earlier releases ignore. The existing keys and the order they are written in do not change.
 - A `confirmed` or `rolled_back` report that the server answers with 401 for the stored device token stays queued until the server accepts the device's token. In 1.2.0 any HTTP response counted as delivered.
 - On a device with a stored token, an update that cannot be noted in NVS fails with `update_end_failed`.
-- [examples/basic](examples/basic) is 3,904 bytes larger than with 1.2.0 on the ESP32 and 4,464 bytes on the ESP32-C6, with ESP-IDF 5.5.5.
+- [examples/basic](examples/basic) is 3,872 bytes larger than with 1.2.0 on the ESP32 and 4,400 bytes on the ESP32-C6, with ESP-IDF 5.5.5.
 
 ### Upgrading
 
